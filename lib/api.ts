@@ -551,6 +551,9 @@ export interface SuggestionPerformanceWindow {
     avg_stock_return_pct: number | null;
     avg_nifty_return_pct: number | null;
     win_rate_pct: number | null;
+    // Phase 14.0 (#86): rank IC = Spearman(composite score, realized excess).
+    rank_ic?: number | null;
+    rank_ic_samples?: number;
     // Commit A.5 by-bucket breakdown (optional for backward compat)
     by_bucket?: Record<BucketKey, PerformanceBucket>;
 }
@@ -568,6 +571,9 @@ export interface SuggestionPerformance {
     passed: number;
     rejected: number;  // Commit A.5
     expired: number;
+    // Phase 14.0 (#86): history depth — how much data the baseline rests on.
+    oldest_suggested_at?: string | null;
+    newest_suggested_at?: string | null;
 }
 
 export type FeedbackAction = "acted" | "passed" | "rejected";

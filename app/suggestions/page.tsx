@@ -13,6 +13,7 @@ import { SuggestionCard } from "@/components/suggestion-card";
 import { PageIntro } from "@/components/page-intro";
 import { ChatPanel } from "@/components/chat-panel";
 import { StockResearchPanel } from "@/components/stock-research-panel";
+import { AccuracyPanel } from "@/components/accuracy-panel";
 import {
     api,
     FeedbackAction,
@@ -377,7 +378,10 @@ export default function SuggestionsPage() {
                             <TabsContent value="performance" className="pt-4">
                                 {performanceQuery.isLoading && <Skeleton className="h-64" />}
                                 {performanceQuery.data && (
-                                    <PerformanceView data={performanceQuery.data} />
+                                    <div className="space-y-4">
+                                        <AccuracyPanel data={performanceQuery.data} />
+                                        <PerformanceView data={performanceQuery.data} />
+                                    </div>
                                 )}
                             </TabsContent>
 
