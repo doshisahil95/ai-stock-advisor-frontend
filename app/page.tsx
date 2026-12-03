@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ChevronDown,
   Eye,
+  FlaskConical,
   History,
   Layers,
   Receipt,
@@ -92,6 +93,12 @@ export default function DashboardPage() {
                   <Link href="/tags">
                     <Tag className="h-3.5 w-3.5" />
                     Tags
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/engine-lab">
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    Engine Lab
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuContent>

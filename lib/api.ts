@@ -946,6 +946,85 @@ export interface CorporateActionResponse {
     parent_reprice?: ParentRepriceInstruction[];
 }
 
+// ── Engine Lab / scoring variants (Phase 14.1, #96) ──────────────────────────
+// The champion/challenger registry + its weekly evaluations. `latest_evaluation`
+// is the most recent variant_evaluations doc (or null until #93 has enough
+// history). Numeric fields are numbers; timestamps are ISO strings.
+
+export type VariantStatus = "champion" | "shadow" | "promoted" | "retired";
+
+export type EvaluationDecision =
+    | "promote"
+    | "keep_shadow"
+    | "retire"
+    | "insufficient_data";
+
+/** One return-window slice of a variant_evaluations doc. */
+export interface VariantEvaluationWindow {
+    paired_samples: number;
+    variant_samples: number;
+    champion_samples: number;
+    variant_rank_ic: number | null;
+    champion_rank_ic: number | null;
+    variant_mean_excess_pct: number | null;
+    champion_mean_excess_pct: number | null;
+    variant_hit_rate_pct: number | null;
+    champion_hit_rate_pct: number | null;
+    mean_paired_diff_pct: number | null;
+    ci_low_pct: number | null;
+    ci_high_pct: number | null;
+    ci_excludes_zero: boolean;
+    turnover_pct: number | null;
+}
+
+export interface VariantEvaluation {
+    _id: string;
+    variant: string;
+    direction: SuggestionDirection;
+    evaluated_at: string;
+    weeks_observed: number;
+    decision: EvaluationDecision;
+    decision_window: string;
+    reasons: string[];
+    windows: Record<string, VariantEvaluationWindow>;
+    champion_scoring_version: string;
+    variant_scoring_version: string;
+}
+
+export interface ScoringVariant {
+    _id: string; // slug
+    label: string;
+    description: string;
+    direction: SuggestionDirection;
+    config: Record<string, unknown>;
+    feature_flags: Record<string, unknown>;
+    status: VariantStatus;
+    hypothesis: string;
+    expected_effect: string;
+    created_at?: string;
+    updated_at?: string;
+    // Added by variant_service.list_variants:
+    latest_evaluation: VariantEvaluation | null;
+    is_champion: boolean;
+}
+
+export interface EngineLabSummary {
+    direction: SuggestionDirection;
+    champion: ScoringVariant | null;
+    challengers: ScoringVariant[];
+    retired: ScoringVariant[];
+    recommended_promotions: string[];
+    variants: ScoringVariant[];
+}
+
+export interface VariantActionResponse {
+    slug: string;
+    status: VariantStatus;
+    direction: SuggestionDirection;
+    promoted_at?: string;
+    retired_at?: string;
+}
+
 export const api = {
     getSummary: (): Promise<PortfolioSummary> => apiFetch("/portfolio/summary"),
     getHoldings: (): Promise<Holding[]> => apiFetch("/portfolio/holdings"),
@@ -1115,6 +1194,28 @@ export const api = {
     /** F10 — feedback audit history for one ISIN, newest first. */
     getFeedbackAuditForIsin: (isin: string): Promise<MonitoredStocksAuditEntry[]> =>
         apiFetch(`/suggestions/${isin}/audit`),
+
+    //  Engine Lab / scoring variants (Phase 14.1, #96)
+    /** Registry list (champion + challengers + retired) with latest evaluations. */
+    getVariants: (
+        direction?: SuggestionDirection
+    ): Promise<{ variants: ScoringVariant[] }> =>
+        apiFetch(`/suggestions/variants${direction ? `?direction=${direction}` : ""}`),
+    /** Engine Lab summary: champion + challengers + retired + recommended promotions. */
+    getEngineLab: (
+        direction: SuggestionDirection = "buy"
+    ): Promise<EngineLabSummary> =>
+        apiFetch(`/engine-lab?direction=${direction}`),
+    /** Promote a shadow variant to the live champion (user-only). */
+    promoteVariant: (slug: string): Promise<VariantActionResponse> =>
+        apiFetch(`/suggestions/variants/${encodeURIComponent(slug)}/promote`, {
+            method: "POST",
+        }),
+    /** Retire a variant so it stops being scored. */
+    retireVariant: (slug: string): Promise<VariantActionResponse> =>
+        apiFetch(`/suggestions/variants/${encodeURIComponent(slug)}/retire`, {
+            method: "POST",
+        }),
 
     //  Instruments search (symbol prefix -> {exchange, symbol, isin, name})
     searchInstruments: (
