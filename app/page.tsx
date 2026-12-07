@@ -84,21 +84,15 @@ export default function DashboardPage() {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/watchlist">
-                    <Eye className="h-3.5 w-3.5" />
-                    Watchlist
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/tags">
-                    <Tag className="h-3.5 w-3.5" />
-                    Tags
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
                   <Link href="/engine-lab">
                     <FlaskConical className="h-3.5 w-3.5" />
                     Engine Lab
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/watchlist">
+                    <Eye className="h-3.5 w-3.5" />
+                    Watchlist
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -129,6 +123,12 @@ export default function DashboardPage() {
                   <Link href="/tax">
                     <Receipt className="h-3.5 w-3.5" />
                     Tax
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/tags">
+                    <Tag className="h-3.5 w-3.5" />
+                    Tags
                   </Link>
                 </DropdownMenuItem>
               </DropdownMenuContent>
