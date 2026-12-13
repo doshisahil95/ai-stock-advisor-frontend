@@ -38,16 +38,6 @@ export default function AuditTrailPage() {
                             Back to portfolio
                         </Button>
                     </Link>
-                    <Link href="/transactions" className="inline-flex">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 gap-2 text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft className="h-3.5 w-3.5" />
-                            Back to transactions
-                        </Button>
-                    </Link>
                 </div>
 
                 <header className="mb-6">
