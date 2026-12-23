@@ -80,8 +80,12 @@ export default function SuggestionsPage() {
             // Synchronous refetch so the user_action stamp lands BEFORE the
             // toast (PROJECT_STATE §14.4 — refetchQueries, not invalidateQueries).
             await Promise.all([
-                queryClient.refetchQueries({ queryKey: ["suggestions", "latest", direction] }),
-                queryClient.refetchQueries({ queryKey: ["suggestions", "performance", direction] }),
+                queryClient.refetchQueries({
+                    queryKey: ["suggestions", "latest", vars.direction],
+                }),
+                queryClient.refetchQueries({
+                    queryKey: ["suggestions", "performance", vars.direction],
+                }),
             ]);
             const verb =
                 vars.action === "acted"
@@ -166,24 +170,35 @@ export default function SuggestionsPage() {
     ]);
 
     const runMutation = useMutation({
-        mutationFn: () => api.triggerSuggestionRun(direction),
-        onSuccess: () => {
+        // Bind the mutation to the direction it was invoked for. Using the
+        // render-time `direction` in callbacks would misattribute a 202/409 if
+        // the user switches tabs while the request is in flight.
+        mutationFn: (requestedDirection: SuggestionDirection) =>
+            api.triggerSuggestionRun(requestedDirection),
+        onSuccess: (_res, requestedDirection) => {
             setRunningByDirection((prev) =>
-                setDirectionRunning(prev, direction, true)
+                setDirectionRunning(prev, requestedDirection, true)
             );
-            runStatusQuery.refetch();
-            toast.info(`${direction === "buy" ? "Buy" : "Sell"} run started`, {
-                description:
-                    "This takes a few minutes. Results will load automatically when it finishes.",
+            queryClient.refetchQueries({
+                queryKey: ["suggestions", "run-status", requestedDirection],
             });
+            toast.info(
+                `${requestedDirection === "buy" ? "Buy" : "Sell"} run started`,
+                {
+                    description:
+                        "This takes a few minutes. Results will load automatically when it finishes.",
+                }
+            );
         },
-        onError: (error) => {
+        onError: (error, requestedDirection) => {
             if (error instanceof ApiError && error.status === 409) {
                 // A run is already in flight (this tab, another tab, or the cron).
                 setRunningByDirection((prev) =>
-                    setDirectionRunning(prev, direction, true)
+                    setDirectionRunning(prev, requestedDirection, true)
                 );
-                runStatusQuery.refetch();
+                queryClient.refetchQueries({
+                    queryKey: ["suggestions", "run-status", requestedDirection],
+                });
                 toast.warning("A run is already in progress", {
                     description: "Waiting for it to finish.",
                 });
@@ -199,7 +214,7 @@ export default function SuggestionsPage() {
             variant="default"
             size="sm"
             className="h-8 gap-1.5"
-            onClick={() => runMutation.mutate()}
+            onClick={() => runMutation.mutate(direction)}
             disabled={running || runMutation.isPending}
         >
             {running ? (
@@ -385,7 +400,7 @@ export default function SuggestionsPage() {
                                                 );
                                                 return (
                                                     <SuggestionCard
-                                                        key={c.isin}
+                                                        key={`${direction}-${c.isin}`}
                                                         candidate={c}
                                                         dossier={dossier}
                                                         feedbackMeta={latestQuery.data!.feedback_meta}
