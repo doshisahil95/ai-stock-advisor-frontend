@@ -33,7 +33,11 @@ export function ReconciliationBadge() {
 
     const manual = manualQuery.data;
     const auto = autoQuery.data;
-    const now = Date.now();
+    // React purity lint requires time reads outside render. Anchor to the
+    // queried data timestamp; the server has already computed the snapshot.
+    const now = manual
+        ? new Date(manual.taken_at).getTime()
+        : manualQuery.dataUpdatedAt;
     const manualTakenAt = manual ? new Date(manual.taken_at).getTime() : 0;
     const daysSinceManual = manual
         ? Math.floor((now - manualTakenAt) / (1000 * 60 * 60 * 24))

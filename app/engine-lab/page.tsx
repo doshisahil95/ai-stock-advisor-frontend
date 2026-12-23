@@ -333,7 +333,7 @@ export default function EngineLabPage() {
                                     The current champion (if any) is retired and this
                                     variant becomes the LIVE scoring config — the engine
                                     uses it on the next run. The API and UI both require
-                                    the latest evaluation decision to be "promote".
+                                    the latest evaluation decision to be &ldquo;promote&rdquo;.
                                 </span>
                             ) : (
                                 <span className="block">

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BarChart3, RefreshCw, AlertCircle, Play } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,10 +25,8 @@ import {
 } from "@/lib/api";
 import { dateTime, pct, colorForChange } from "@/lib/format";
 import {
-    isDirectionRunning,
-    setDirectionRunning,
+    isRunActive,
     shouldAnnounceCompletion,
-    shouldMarkRunning,
 } from "@/lib/run-state";
 
 const BUCKET_LABEL: Record<BucketKey, string> = {
@@ -114,60 +112,15 @@ export default function SuggestionsPage() {
     };
 
     // #55-followup: manual "Run now". POST is fire-and-forget (202); the
-    // pipeline runs on the server (~5 min). We poll the direction-specific
-    // status and, when it flips to not-running, refetch that direction's data.
-    // Keyed by direction so a buy run cannot clear/refetch/announce a sell run
-    // (or vice versa).
-    const [runningByDirection, setRunningByDirection] = useState<
-        Record<SuggestionDirection, boolean>
-    >({ buy: false, sell: false });
-    const running = isDirectionRunning(runningByDirection, direction);
-
+    // pipeline runs on the server (~5 min). The server lock/status endpoint is
+    // the source of truth. Poll faster while that direction is running and
+    // slower while idle so a run started in another tab/cron is still noticed.
     const runStatusQuery = useQuery({
         queryKey: ["suggestions", "run-status", direction],
         queryFn: () => api.getSuggestionRunStatus(direction),
-        // Poll every 10s only while this direction is in flight.
-        refetchInterval: running ? 10_000 : false,
+        refetchInterval: (query) =>
+            query.state.data?.running ? 10_000 : 30_000,
     });
-
-    useEffect(() => {
-        const serverRunning = runStatusQuery.data?.running;
-        if (serverRunning === undefined) return;
-        // Ignore a stale response from the other direction's query key.
-        if (runStatusQuery.data?.direction !== direction) return;
-        if (shouldMarkRunning(runningByDirection, direction, serverRunning)) {
-            setRunningByDirection((prev) =>
-                setDirectionRunning(prev, direction, true)
-            );
-            return;
-        }
-        if (
-            shouldAnnounceCompletion(
-                runningByDirection,
-                direction,
-                serverRunning
-            )
-        ) {
-            setRunningByDirection((prev) =>
-                setDirectionRunning(prev, direction, false)
-            );
-            queryClient.refetchQueries({
-                queryKey: ["suggestions", "latest", direction],
-            });
-            queryClient.refetchQueries({
-                queryKey: ["suggestions", "history", direction],
-            });
-            toast.success(`Fresh ${direction} run ready`, {
-                description: "New candidates and dossiers loaded.",
-            });
-        }
-    }, [
-        runStatusQuery.data?.running,
-        runStatusQuery.data?.direction,
-        runningByDirection,
-        direction,
-        queryClient,
-    ]);
 
     const runMutation = useMutation({
         // Bind the mutation to the direction it was invoked for. Using the
@@ -176,9 +129,6 @@ export default function SuggestionsPage() {
         mutationFn: (requestedDirection: SuggestionDirection) =>
             api.triggerSuggestionRun(requestedDirection),
         onSuccess: (_res, requestedDirection) => {
-            setRunningByDirection((prev) =>
-                setDirectionRunning(prev, requestedDirection, true)
-            );
             queryClient.refetchQueries({
                 queryKey: ["suggestions", "run-status", requestedDirection],
             });
@@ -193,9 +143,6 @@ export default function SuggestionsPage() {
         onError: (error, requestedDirection) => {
             if (error instanceof ApiError && error.status === 409) {
                 // A run is already in flight (this tab, another tab, or the cron).
-                setRunningByDirection((prev) =>
-                    setDirectionRunning(prev, requestedDirection, true)
-                );
                 queryClient.refetchQueries({
                     queryKey: ["suggestions", "run-status", requestedDirection],
                 });
@@ -208,6 +155,45 @@ export default function SuggestionsPage() {
             toast.error(`Could not start run: ${msg}`);
         },
     });
+
+    const running = isRunActive(
+        runStatusQuery.data?.direction === direction &&
+            runStatusQuery.data.running,
+        runMutation.isPending,
+        runMutation.variables,
+        direction
+    );
+
+    const previousRunning = useRef<Record<SuggestionDirection, boolean>>({
+        buy: false,
+        sell: false,
+    });
+
+    // React 19 effect event: completion side-effects (query refetch + toast)
+    // are allowed from an effect; no state is set synchronously in the effect.
+    const onRunStatus = useEffectEvent(
+        (status: { direction: SuggestionDirection; running: boolean }) => {
+            const wasRunning = previousRunning.current[status.direction];
+            if (
+                shouldAnnounceCompletion(wasRunning, status.running)
+            ) {
+                queryClient.refetchQueries({
+                    queryKey: ["suggestions", "latest", status.direction],
+                });
+                queryClient.refetchQueries({
+                    queryKey: ["suggestions", "history", status.direction],
+                });
+                toast.success(`Fresh ${status.direction} run ready`, {
+                    description: "New candidates and dossiers loaded.",
+                });
+            }
+            previousRunning.current[status.direction] = status.running;
+        }
+    );
+
+    useEffect(() => {
+        if (runStatusQuery.data) onRunStatus(runStatusQuery.data);
+    }, [runStatusQuery.data]);
 
     const runNowButton = (
         <Button

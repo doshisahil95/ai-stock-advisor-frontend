@@ -2,7 +2,7 @@
 
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -17,12 +17,19 @@ import {
  * Uses next-themes for SSR-safe persistence. Defaults to "system" so first-load
  * matches the OS preference; user choice persists thereafter.
  */
+function subscribeNoop() {
+    return () => {};
+}
+
 export function ThemeToggle() {
     const { setTheme, theme } = useTheme();
-    const [mounted, setMounted] = useState(false);
-
-    // Avoid hydration mismatch — only render after client mount
-    useEffect(() => setMounted(true), []);
+    // Server snapshot = false, client snapshot = true. Avoids hydration
+    // mismatch without a setState-in-effect.
+    const mounted = useSyncExternalStore(
+        subscribeNoop,
+        () => true,
+        () => false
+    );
     if (!mounted) {
         // Render a placeholder of the same size to prevent layout shift
         return <Button variant="outline" size="sm" className="h-8 w-8 p-0" disabled />;

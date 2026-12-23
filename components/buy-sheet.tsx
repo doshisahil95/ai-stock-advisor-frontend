@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarIcon, TrendingUp } from "lucide-react";
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -104,9 +104,9 @@ export function BuySheet(props: BuySheetProps) {
     }, [open]);
 
     // Live preview of the resulting position.
-    const qty = Number(form.watch("quantity")) || 0;
-    const price = Number(form.watch("price")) || 0;
-    const fees = Number(form.watch("fees")) || 0;
+    const qty = Number(useWatch({ control: form.control, name: "quantity" })) || 0;
+    const price = Number(useWatch({ control: form.control, name: "price" })) || 0;
+    const fees = Number(useWatch({ control: form.control, name: "fees" })) || 0;
 
     const existingQty = isAddMode ? 0 : parseFloat(props.holding!.quantity);
     const existingInvested = isAddMode ? 0 : parseFloat(props.holding!.invested_amount);

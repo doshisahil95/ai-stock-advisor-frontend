@@ -69,12 +69,14 @@ npm run dev
 
 Open http://localhost:3000. The dashboard hits the local backend on `:8001`. If the backend isn't running you'll see the error banner the page renders for failed fetches.
 
-The repo also ships scripts for `build`, `start`, and `lint`:
+The repo also ships scripts for `build`, `start`, `lint`, and regression tests:
 
 ```bash
-npm run build   # production build
-npm run start   # serve the production build
-npm run test    # dependency-free node:test regression checks (money/run state)
+npm run build     # production build
+npm run start     # serve the production build
+npm run lint      # ESLint 9 flat config (eslint.config.mjs)
+npm test          # node:test regression checks (money/run state)
+npm run test:types # type-check the test files
 ```
 
 ---
@@ -357,7 +359,7 @@ One subsection per route file under `app/`.  Each lists: TanStack Query keys own
 
 - TanStack Query keys owned: three direction-scoped keys — `["suggestions", "latest", direction]` (calls `api.getLatestSuggestionRun(direction)` → `GET /suggestions/latest?direction={buy|sell}`), `["suggestions", "performance", direction]` (calls `api.getSuggestionPerformance(direction)` → `GET /suggestions/performance?direction={buy|sell}`; `enabled: activeTab === "performance"`), and `["suggestions", "history", direction]` (calls `api.listSuggestionRuns(20, 0, direction)` → `GET /suggestions/runs?limit=20&skip=0&direction={buy|sell}`; `enabled: activeTab === "history"`).  Switching the Buy/Sell tab swaps `direction` and re-queries; switching the Latest/Performance/History tab toggles the `enabled` flags.
 - Mutations owned: `submitFeedback` (calls `api.submitFeedback(isin, {action, note, direction})` → `POST /suggestions/{isin}/feedback`). The current Buy/Sell direction is sent so sell feedback updates the sell state/outcome instead of defaulting to buy. On success it `await`s `Promise.all` of `queryClient.refetchQueries({ queryKey: ["suggestions", "latest", direction] })` and `queryClient.refetchQueries({ queryKey: ["suggestions", "performance", direction] })` — synchronous refetch so the `user_action` stamp lands BEFORE the success toast (per Section 9 convention; inline comment cites PROJECT_STATE §14.4).
-- Empty-state contract: the backend returns HTTP 200 with JSON `null` when no run exists for the selected direction (not 404). The page renders a direction-specific empty state and keeps the Buy/Sell switcher visible. Run-in-progress state is keyed by direction so a buy run cannot clear/refetch/announce a sell run.
+- Empty-state contract: the backend returns HTTP 200 with JSON `null` when no run exists for the selected direction (not 404). The page renders a direction-specific empty state and keeps the Buy/Sell switcher visible. Run-in-progress state is server-authoritative (`GET /suggestions/run/status`, polled per direction); a pending start mutation only affects its requested direction, so a buy run cannot clear/refetch/announce a sell run.
 - Endpoints hit per render: `GET /suggestions/latest?direction=`.  On tab switch to Performance: `GET /suggestions/performance?direction=`.  On tab switch to History: `GET /suggestions/runs?limit=20&skip=0&direction=`.  On feedback: `POST /suggestions/{isin}/feedback`. Manual runs use `POST /suggestions/run` + `GET /suggestions/run/status`.
 - Key shadcn primitives: `Button`, `Card`, `Skeleton`, `Tabs` (two stacks: direction Buy/Sell + view Latest/Performance/History).  Custom composites: `SuggestionCard` (dossier + signal/gate breakdown), `PageIntro` (collapsible "how to read this page" copy from `page_intro` enrichment field), `AccuracyPanel` (rank IC / hit-rate with explicit Rank IC N and Outcome N), `ChatPanel`, `StockResearchPanel`.
 - Dark mode: dossier all-actioned banner uses `border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/20`; performance bucket table uses `bg-muted/40` (theme-aware); history-status badge uses paired emerald / amber `dark:*` variants.

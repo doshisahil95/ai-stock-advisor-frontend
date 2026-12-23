@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarIcon, TrendingDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import {
@@ -81,10 +81,10 @@ export function SellSheet({ holding, open, onOpenChange }: SellSheetProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
-    const qty = Number(form.watch("quantity")) || 0;
-    const price = Number(form.watch("price")) || 0;
-    const fees = Number(form.watch("fees")) || 0;
-    const tradeDate = form.watch("trade_date");
+    const qty = Number(useWatch({ control: form.control, name: "quantity" })) || 0;
+    const price = Number(useWatch({ control: form.control, name: "price" })) || 0;
+    const fees = Number(useWatch({ control: form.control, name: "fees" })) || 0;
+    const tradeDate = useWatch({ control: form.control, name: "trade_date" });
 
     // Live FIFO preview from backend.
     // #78 U7-a: pass the ACTUAL fees the user entered (and key the query on them)

@@ -14,7 +14,7 @@ import {
     Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
     AlertDialog,
@@ -82,11 +82,6 @@ export default function TransactionsPage() {
     const [editingTx, setEditingTx] = useState<Transaction | null>(null);
     const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
     const [deleteReason, setDeleteReason] = useState("");
-
-    // Reset to first page when filters change
-    useEffect(() => {
-        setPage(0);
-    }, [symbol, type, fromDate, toDate, pageSize]);
 
     // Client-side date validation feedback
     const dateError = useMemo(() => {
@@ -164,6 +159,7 @@ export default function TransactionsPage() {
         setType("all");
         setFromDate("");
         setToDate("");
+        setPage(0);
     };
     const hasFilters = symbol || type !== "all" || fromDate || toDate;
 
@@ -217,7 +213,10 @@ export default function TransactionsPage() {
                                 <Input
                                     placeholder="e.g. TR"
                                     value={symbol}
-                                    onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                                    onChange={(e) => {
+                                        setSymbol(e.target.value.toUpperCase());
+                                        setPage(0);
+                                    }}
                                     className="h-9"
                                 />
                             </div>
@@ -225,7 +224,13 @@ export default function TransactionsPage() {
                                 <Label className="text-xs uppercase tracking-wider text-muted-foreground">
                                     Type
                                 </Label>
-                                <Select value={type} onValueChange={(v) => setType(v as TxType | "all")}>
+                                <Select
+                                    value={type}
+                                    onValueChange={(v) => {
+                                        setType(v as TxType | "all");
+                                        setPage(0);
+                                    }}
+                                >
                                     <SelectTrigger className="h-9">
                                         <SelectValue />
                                     </SelectTrigger>
@@ -247,7 +252,10 @@ export default function TransactionsPage() {
                                     type="date"
                                     value={fromDate}
                                     max={toDate || todayStr()}
-                                    onChange={(e) => setFromDate(e.target.value)}
+                                    onChange={(e) => {
+                                        setFromDate(e.target.value);
+                                        setPage(0);
+                                    }}
                                     className="h-9"
                                 />
                             </div>
@@ -260,7 +268,10 @@ export default function TransactionsPage() {
                                     value={toDate}
                                     min={fromDate || undefined}
                                     max={todayStr()}
-                                    onChange={(e) => setToDate(e.target.value)}
+                                    onChange={(e) => {
+                                        setToDate(e.target.value);
+                                        setPage(0);
+                                    }}
                                     className="h-9"
                                 />
                             </div>
@@ -304,7 +315,10 @@ export default function TransactionsPage() {
                                 </Label>
                                 <Select
                                     value={String(pageSize)}
-                                    onValueChange={(v) => setPageSize(parseInt(v, 10))}
+                                    onValueChange={(v) => {
+                                        setPageSize(parseInt(v, 10));
+                                        setPage(0);
+                                    }}
                                 >
                                     <SelectTrigger className="h-8 w-20">
                                         <SelectValue />

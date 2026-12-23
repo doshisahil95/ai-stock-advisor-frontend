@@ -70,7 +70,17 @@ export default function HoldingDetailPage() {
 
                         <div className="grid gap-6 lg:grid-cols-2">
                             <TransactionsList isin={isin} />
-                            <NotesPanel holding={holdingQuery.data} />
+                            <NotesPanel
+                                key={[
+                                    holdingQuery.data.isin,
+                                    holdingQuery.data.thesis,
+                                    holdingQuery.data.user_notes,
+                                    holdingQuery.data.stop_loss,
+                                    holdingQuery.data.target_price,
+                                    (holdingQuery.data.tags ?? []).join("|"),
+                                ].join("|")}
+                                holding={holdingQuery.data}
+                            />
                         </div>
 
                         <ChatPanel
