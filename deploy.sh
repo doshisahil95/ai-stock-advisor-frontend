@@ -11,7 +11,17 @@ set -e
 DEPLOY_REPO_DIR="${DEPLOY_REPO_DIR:-$HOME/ai-stock-advisor-frontend}"
 HEALTHCHECK_URL="${HEALTHCHECK_URL:-http://localhost:3000}"
 SERVICE="${SERVICE:-portfolio-advisor-ui.service}"
-API_BASE_URL="${NEXT_PUBLIC_API_BASE_URL:-http://$(tailscale ip -4 2>/dev/null | head -1):8000}"
+if [[ -n "${NEXT_PUBLIC_API_BASE_URL:-}" ]]; then
+  API_BASE_URL="$NEXT_PUBLIC_API_BASE_URL"
+else
+  TAILSCALE_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+  if [[ -z "$TAILSCALE_IP" ]]; then
+    echo "ERROR: NEXT_PUBLIC_API_BASE_URL is unset and no Tailscale IP was found."
+    echo "Refusing to build with an invalid API base URL (http://:8000)."
+    exit 1
+  fi
+  API_BASE_URL="http://${TAILSCALE_IP}:8000"
+fi
 
 cd "$DEPLOY_REPO_DIR"
 echo "→ Pulling latest..."
@@ -29,5 +39,8 @@ sleep 4
 sudo systemctl --no-pager status "$SERVICE" | head -6
 
 echo "→ Healthcheck..."
-curl -sS -o /dev/null -w "ui -> %{http_code}\n" "$HEALTHCHECK_URL"
+if ! curl -fsS -o /dev/null -w "ui -> %{http_code}\n" "$HEALTHCHECK_URL"; then
+  echo "ERROR: frontend healthcheck failed: $HEALTHCHECK_URL"
+  exit 1
+fi
 echo "✅ Frontend deploy complete"

@@ -332,8 +332,8 @@ export default function EngineLabPage() {
                                 <span className="block">
                                     The current champion (if any) is retired and this
                                     variant becomes the LIVE scoring config — the engine
-                                    uses it on the next run. Only promote a challenger the
-                                    gate has cleared.
+                                    uses it on the next run. The API and UI both require
+                                    the latest evaluation decision to be "promote".
                                 </span>
                             ) : (
                                 <span className="block">

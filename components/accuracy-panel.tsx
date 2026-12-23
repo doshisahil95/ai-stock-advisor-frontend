@@ -61,7 +61,10 @@ export function AccuracyPanel({ data }: { data: SuggestionPerformance }) {
                                     Window
                                 </th>
                                 <th className="px-3 py-2 text-right font-medium">
-                                    Samples
+                                    Outcome N
+                                </th>
+                                <th className="px-3 py-2 text-right font-medium">
+                                    Rank IC N
                                 </th>
                                 <th className="px-3 py-2 text-right font-medium">
                                     Hit rate
@@ -79,6 +82,9 @@ export function AccuracyPanel({ data }: { data: SuggestionPerformance }) {
                                         <td className="px-3 py-2 font-mono">{w}</td>
                                         <td className="px-3 py-2 text-right font-mono">
                                             {win.samples}
+                                        </td>
+                                        <td className="px-3 py-2 text-right font-mono">
+                                            {win.rank_ic_samples ?? "—"}
                                         </td>
                                         <td className="px-3 py-2 text-right font-mono">
                                             {win.win_rate_pct === null ||
@@ -104,7 +110,9 @@ export function AccuracyPanel({ data }: { data: SuggestionPerformance }) {
                     Rank IC = Spearman correlation between a candidate&apos;s
                     composite score at suggestion time and its realized excess
                     return vs the equal-weighted NIFTY 100 over the same window.
-                    Positive means higher-scored picks did better. This is the
+                    Positive means higher-scored picks did better. Rank IC N is
+                    the paired subset with both a score and a realized return;
+                    Outcome N also includes rows without a score. This is the
                     baseline every Phase-14 accuracy change is measured against.
                 </p>
             </CardContent>

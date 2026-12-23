@@ -581,13 +581,15 @@ export type FeedbackAction = "acted" | "passed" | "rejected";
 export interface FeedbackPayload {
     action: FeedbackAction;
     note?: string;
+    direction?: SuggestionDirection;
 }
 
 // #55-followup — manual "run now" trigger for the suggestions pipeline.
 /** POST /suggestions/run — 202 fire-and-forget. The pipeline runs in the
  *  background (~5 min); poll getSuggestionRunStatus or watch
  *  getLatestSuggestionRun for a newer run_date. notify=False (no digest, no
- *  outcome rows). 409 if a run for this direction is already in flight. */
+ *  outcome rows). 409 if a run for this direction is already in flight.
+ *  GET /suggestions/latest returns null when no run exists. */
 export interface ManualRunResponse {
     status: "started";
     direction: SuggestionDirection;
@@ -1145,9 +1147,11 @@ export const api = {
 
     // ── Suggestions ────────────────────────────────────────────────────────────
 
+    // The backend returns HTTP 200 with JSON null when no run exists yet.
     getLatestSuggestionRun: (
         direction: SuggestionDirection = "buy"
-    ): Promise<SuggestionRun> => apiFetch(`/suggestions/latest?direction=${direction}`),
+    ): Promise<SuggestionRun | null> =>
+        apiFetch(`/suggestions/latest?direction=${direction}`),
     listSuggestionRuns: (
         limit = 20,
         skip = 0,

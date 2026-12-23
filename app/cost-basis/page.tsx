@@ -15,6 +15,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { api } from "@/lib/api";
 import { dateTime, inr, inrSigned } from "@/lib/format";
+import { paiseToRupees, sumRupeesToPaise } from "@/lib/money";
+
+function adjustmentTotal(amounts: string[]): string | null {
+    const total = sumRupeesToPaise(amounts);
+    return total === null ? null : paiseToRupees(total);
+}
 
 export default function CostBasisPage() {
     const adjQuery = useQuery({
@@ -87,20 +93,26 @@ export default function CostBasisPage() {
                                             // "equals the sum of all active adjustments" caption below) rather
                                             // than a JS float subtraction of two large rupee strings that can
                                             // lose the last cent and disagree with the listed adjustments.
-                                            adjQuery.data && adjQuery.data.length > 0
-                                                ? inrSigned(
-                                                    adjQuery.data
-                                                        .reduce((sum, a) => sum + parseFloat(a.amount || "0"), 0)
-                                                        .toFixed(2)
-                                                )
-                                                : totalsQuery.data.totals.broker_invested
-                                                    ? inrSigned(
-                                                        (
-                                                            parseFloat(totalsQuery.data.totals.invested) -
-                                                            parseFloat(totalsQuery.data.totals.broker_invested)
-                                                        ).toFixed(2)
-                                                    )
-                                                    : "—"
+                                            (() => {
+                                                if (adjQuery.data && adjQuery.data.length > 0) {
+                                                    const total = adjustmentTotal(
+                                                        adjQuery.data.map((a) => a.amount)
+                                                    );
+                                                    return total === null
+                                                        ? "Invalid adjustment amount"
+                                                        : inrSigned(total);
+                                                }
+                                                const investedPaise = sumRupeesToPaise([
+                                                    totalsQuery.data.totals.invested,
+                                                    totalsQuery.data.totals
+                                                        .broker_invested
+                                                        ? `-${totalsQuery.data.totals.broker_invested}`
+                                                        : null,
+                                                ]);
+                                                return investedPaise === null
+                                                    ? "—"
+                                                    : inrSigned(paiseToRupees(investedPaise));
+                                            })()
                                         }
                                     />
                                 </div>

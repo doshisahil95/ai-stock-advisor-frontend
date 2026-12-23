@@ -24,6 +24,12 @@ import {
     SuggestionRunSummary,
 } from "@/lib/api";
 import { dateTime, pct, colorForChange } from "@/lib/format";
+import {
+    isDirectionRunning,
+    setDirectionRunning,
+    shouldAnnounceCompletion,
+    shouldMarkRunning,
+} from "@/lib/run-state";
 
 const BUCKET_LABEL: Record<BucketKey, string> = {
     open: "Open",
@@ -45,10 +51,6 @@ export default function SuggestionsPage() {
     const latestQuery = useQuery({
         queryKey: ["suggestions", "latest", direction],
         queryFn: () => api.getLatestSuggestionRun(direction),
-        retry: (failureCount, error) => {
-            if (error instanceof ApiError && error.status === 404) return false;
-            return failureCount < 2;
-        },
     });
 
     const performanceQuery = useQuery({
@@ -72,7 +74,8 @@ export default function SuggestionsPage() {
             isin: string;
             action: FeedbackAction;
             note?: string;
-        }) => api.submitFeedback(isin, { action, note }),
+            direction: SuggestionDirection;
+        }) => api.submitFeedback(isin, { action, note, direction }),
         onSuccess: async (_, vars) => {
             // Synchronous refetch so the user_action stamp lands BEFORE the
             // toast (PROJECT_STATE §14.4 — refetchQueries, not invalidateQueries).
@@ -103,35 +106,47 @@ export default function SuggestionsPage() {
     });
 
     const handleFeedback = (isin: string, action: FeedbackAction) => {
-        feedbackMutation.mutate({ isin, action });
+        feedbackMutation.mutate({ isin, action, direction });
     };
 
     // #55-followup: manual "Run now". POST is fire-and-forget (202); the
-    // pipeline runs on the server (~5 min). We then poll the run status and,
-    // when it flips to not-running, refetch the latest run so fresh dossiers
-    // (and #55 hold-horizons) appear. `running` is seeded by the POST and by
-    // an initial status check on direction change, so a run kicked off in
-    // another tab (or an overlapping Sunday cron) also shows as busy.
-    const [running, setRunning] = useState(false);
+    // pipeline runs on the server (~5 min). We poll the direction-specific
+    // status and, when it flips to not-running, refetch that direction's data.
+    // Keyed by direction so a buy run cannot clear/refetch/announce a sell run
+    // (or vice versa).
+    const [runningByDirection, setRunningByDirection] = useState<
+        Record<SuggestionDirection, boolean>
+    >({ buy: false, sell: false });
+    const running = isDirectionRunning(runningByDirection, direction);
 
     const runStatusQuery = useQuery({
         queryKey: ["suggestions", "run-status", direction],
         queryFn: () => api.getSuggestionRunStatus(direction),
-        // Poll every 10s only while we believe a run is in flight.
+        // Poll every 10s only while this direction is in flight.
         refetchInterval: running ? 10_000 : false,
     });
 
-    // When the server-reported status transitions running -> idle, pull fresh
-    // data and let the user know. Also syncs `running` if a run is discovered.
     useEffect(() => {
         const serverRunning = runStatusQuery.data?.running;
         if (serverRunning === undefined) return;
-        if (serverRunning && !running) {
-            setRunning(true);
+        // Ignore a stale response from the other direction's query key.
+        if (runStatusQuery.data?.direction !== direction) return;
+        if (shouldMarkRunning(runningByDirection, direction, serverRunning)) {
+            setRunningByDirection((prev) =>
+                setDirectionRunning(prev, direction, true)
+            );
             return;
         }
-        if (!serverRunning && running) {
-            setRunning(false);
+        if (
+            shouldAnnounceCompletion(
+                runningByDirection,
+                direction,
+                serverRunning
+            )
+        ) {
+            setRunningByDirection((prev) =>
+                setDirectionRunning(prev, direction, false)
+            );
             queryClient.refetchQueries({
                 queryKey: ["suggestions", "latest", direction],
             });
@@ -142,12 +157,20 @@ export default function SuggestionsPage() {
                 description: "New candidates and dossiers loaded.",
             });
         }
-    }, [runStatusQuery.data?.running, running, direction, queryClient]);
+    }, [
+        runStatusQuery.data?.running,
+        runStatusQuery.data?.direction,
+        runningByDirection,
+        direction,
+        queryClient,
+    ]);
 
     const runMutation = useMutation({
         mutationFn: () => api.triggerSuggestionRun(direction),
         onSuccess: () => {
-            setRunning(true);
+            setRunningByDirection((prev) =>
+                setDirectionRunning(prev, direction, true)
+            );
             runStatusQuery.refetch();
             toast.info(`${direction === "buy" ? "Buy" : "Sell"} run started`, {
                 description:
@@ -157,7 +180,9 @@ export default function SuggestionsPage() {
         onError: (error) => {
             if (error instanceof ApiError && error.status === 409) {
                 // A run is already in flight (this tab, another tab, or the cron).
-                setRunning(true);
+                setRunningByDirection((prev) =>
+                    setDirectionRunning(prev, direction, true)
+                );
                 runStatusQuery.refetch();
                 toast.warning("A run is already in progress", {
                     description: "Waiting for it to finish.",
@@ -237,14 +262,41 @@ export default function SuggestionsPage() {
                     </div>
                 </header>
 
-                {/* Empty state — no runs yet */}
-                {latestQuery.error instanceof ApiError &&
-                    latestQuery.error.status === 404 && (
+                {/* Direction switcher stays available even when this side has
+                    no run yet (backend returns HTTP 200 null). */}
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-4 py-3">
+                    <div>
+                        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            Direction
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                            {direction === "buy"
+                                ? "Accumulation ideas outside your current holdings."
+                                : "Trim / book-profit ideas from your current holdings."}
+                        </p>
+                    </div>
+                    <Tabs
+                        value={direction}
+                        onValueChange={(value) =>
+                            setDirection(value as SuggestionDirection)
+                        }
+                    >
+                        <TabsList>
+                            <TabsTrigger value="buy">Buy</TabsTrigger>
+                            <TabsTrigger value="sell">Sell</TabsTrigger>
+                        </TabsList>
+                    </Tabs>
+                </div>
+
+                {/* Empty state — no runs yet (backend returns null, not 404). */}
+                {!latestQuery.isLoading &&
+                    !latestQuery.error &&
+                    latestQuery.data === null && (
                         <Card>
                             <CardContent className="py-12 text-center">
                                 <AlertCircle className="mx-auto h-10 w-10 text-muted-foreground" />
                                 <p className="mt-3 text-sm text-muted-foreground">
-                                    No suggestion runs available yet.
+                                    No {direction} suggestion runs available yet.
                                 </p>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                     Trigger a run below, or run{" "}
@@ -261,18 +313,14 @@ export default function SuggestionsPage() {
                     )}
 
                 {/* Generic error */}
-                {latestQuery.error &&
-                    !(
-                        latestQuery.error instanceof ApiError &&
-                        latestQuery.error.status === 404
-                    ) && (
-                        <div className="mb-6 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
-                            <AlertCircle className="h-4 w-4" />
-                            <span>
-                                Could not load suggestions: {latestQuery.error.message}
-                            </span>
-                        </div>
-                    )}
+                {latestQuery.error && (
+                    <div className="mb-6 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300">
+                        <AlertCircle className="h-4 w-4" />
+                        <span>
+                            Could not load suggestions: {latestQuery.error.message}
+                        </span>
+                    </div>
+                )}
 
                 {/* Loading */}
                 {latestQuery.isLoading && (
@@ -288,30 +336,6 @@ export default function SuggestionsPage() {
                     <div className="space-y-4">
                         {/* Page intro (collapsible help) */}
                         <PageIntro data={latestQuery.data.page_intro} />
-
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-4 py-3">
-                            <div>
-                                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                                    Direction
-                                </p>
-                                <p className="text-sm text-muted-foreground">
-                                    {direction === "buy"
-                                        ? "Accumulation ideas outside your current holdings."
-                                        : "Trim / book-profit ideas from your current holdings."}
-                                </p>
-                            </div>
-                            <Tabs
-                                value={direction}
-                                onValueChange={(value) =>
-                                    setDirection(value as SuggestionDirection)
-                                }
-                            >
-                                <TabsList>
-                                    <TabsTrigger value="buy">Buy</TabsTrigger>
-                                    <TabsTrigger value="sell">Sell</TabsTrigger>
-                                </TabsList>
-                            </Tabs>
-                        </div>
 
                         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                             <TabsList>

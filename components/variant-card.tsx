@@ -70,6 +70,7 @@ export function VariantCard({
 }) {
     const ev = variant.latest_evaluation;
     const canAct = variant.status === "shadow";
+    const gateCleared = ev?.decision === "promote";
 
     return (
         <Card>
@@ -189,14 +190,26 @@ export function VariantCard({
 
                 {canAct && (
                     <div className="flex items-center gap-2 border-t pt-3">
-                        <Button
-                            size="sm"
-                            className="h-8"
-                            disabled={pending}
-                            onClick={() => onPromote(variant._id)}
-                        >
-                            Promote to champion
-                        </Button>
+                        <div className="flex flex-col gap-1">
+                            <Button
+                                size="sm"
+                                className="h-8"
+                                disabled={pending || !gateCleared}
+                                title={
+                                    gateCleared
+                                        ? "Promote this gate-cleared challenger"
+                                        : "Promotion is locked until the latest evaluation decision is promote"
+                                }
+                                onClick={() => onPromote(variant._id)}
+                            >
+                                Promote to champion
+                            </Button>
+                            {!gateCleared && (
+                                <p className="text-xs text-muted-foreground">
+                                    Gate not cleared: {ev ? `latest decision is ${ev.decision}` : "no evaluation yet"}.
+                                </p>
+                            )}
+                        </div>
                         <Button
                             size="sm"
                             variant="outline"

@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start --port 3000 --hostname 0.0.0.0",
     "lint": "next lint",
-    "gen-api": "openapi-typescript ${API_OPENAPI_URL:-http://localhost:8000}/openapi.json -o ./lib/api-types.ts"
+    "gen-api": "openapi-typescript ${API_OPENAPI_URL:-http://localhost:8000}/openapi.json -o ./lib/api-types.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:types": "tsc -p tsconfig.test.json --noEmit"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
